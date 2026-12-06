@@ -186,6 +186,15 @@ footer {
   cursor: pointer;
 }
 .subnote { display: block; font-size: 11px; color: var(--muted); }
+select.pick {
+  flex: none;
+  font: 12px var(--font);
+  color: var(--fg);
+  background: var(--card);
+  border: 1px solid var(--card-line);
+  border-radius: 8px;
+  padding: 4px 6px;
+}
 
 /* ios-style switch. base input rules set width/padding, so reset explicitly */
 input.switch {

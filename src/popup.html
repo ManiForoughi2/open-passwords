@@ -74,6 +74,15 @@
         <span>Hide passkey autofill</span>
         <input type="checkbox" id="pk-toggle" class="switch" />
       </label>
+      <label id="remember-row" class="switch-row">
+        <span>Remember filled passwords<span class="subnote">longer means fewer Touch ID prompts</span></span>
+        <select id="remember-select" class="pick">
+          <option value="2">2 minutes</option>
+          <option value="15">15 minutes</option>
+          <option value="60">1 hour</option>
+          <option value="session">Until Brave quits</option>
+        </select>
+      </label>
       <label id="autopair-row" class="switch-row">
         <span>Enter the pairing code for me<span id="autopair-note" class="subnote"></span></span>
         <input type="checkbox" id="autopair-toggle" class="switch" />

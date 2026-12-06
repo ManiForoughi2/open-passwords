@@ -5,7 +5,6 @@ import {
   bytesToBase64,
   base64ToBytes,
   bytesToUtf8,
-  bigIntToBytes,
   bytesToBigInt,
   constantTimeEqual,
   QueryStatus,
@@ -17,7 +16,7 @@ const BROWSER_NAME = "Chrome";
 const VERSION = "1.0";
 // past this we re-prompt instead of verifying against a code the user lost track of
 const CHALLENGE_TTL_MS = 3 * 60_000;
-// long enough for Touch ID, short enough that a read the helper never answers cant hold the lock forever
+// long enough for touch id, short enough that an unanswered read cant hold the lock forever
 const AUTH_TIMEOUT_MS = 60_000;
 
 // callers show "new code" wording for this, retyping the old code can never work
@@ -122,9 +121,6 @@ export class ApplePasswords {
   }
   get canSetUpTotp() {
     return this.capabilities?.scanForOTPURI === true;
-  }
-  get canSaveAccountWithEmptyUserName() {
-    return this.capabilities?.canSaveAccountWithEmptyUserName === true;
   }
 
   _setState(s) {
@@ -444,7 +440,7 @@ export class ApplePasswords {
     });
   }
 
-  // read at pick time so a code listed earlier isnt filled after it rotated. may need Touch ID
+  // read at pick time so a rotated code isnt filled
   async readOneTimeCode(tabId, frameId, frameUrls, username) {
     if (!this.ready) throw new Error("not unlocked");
     const body = { ACT: Action.SEARCH, TYPE: "oneTimeCodes", frameURLs: frameUrls };

@@ -149,6 +149,15 @@ pkToggle.addEventListener("change", () => {
   chrome.storage?.local?.set({ hidePasskeys: pkToggle.checked });
 });
 
+const rememberSelect = document.getElementById("remember-select");
+chrome.storage?.local?.get({ rememberMinutes: 2 }, (d) => {
+  rememberSelect.value = String(d.rememberMinutes);
+});
+rememberSelect.addEventListener("change", () => {
+  const v = rememberSelect.value;
+  chrome.storage?.local?.set({ rememberMinutes: v === "session" ? v : Number(v) });
+});
+
 // off by default, needs the browser allowed to automate System Events and macOS asks the first time
 const autoPairToggle = document.getElementById("autopair-toggle");
 const autoPairNote = document.getElementById("autopair-note");

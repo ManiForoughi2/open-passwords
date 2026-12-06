@@ -118,7 +118,7 @@ PasswordManagerBrowserExtensionHelper (macOS native, talks to iCloud Keychain)
 
 ## What it doesn't fix
 
-- the macOS authorization prompt. when the helper reads a password, macOS itself asks for Touch ID or your login password. that's the per-credential `RequiresUserAuthenticationToFill` flag set by the vault. Chrome's built-in manager skips it only because it keeps passwords in its own database instead of the iCloud vault, and removing it would mean giving up live vault access.
+- the macOS authorization prompt. when the helper reads a password, macOS itself asks for Touch ID or your login password. that's the per-credential `RequiresUserAuthenticationToFill` flag set by the vault. Chrome's built-in manager skips it only because it keeps passwords in its own database instead of the iCloud vault, and removing it would mean giving up live vault access. what the extension can do is ask less often: after a fill it keeps that password in memory for 2 minutes, and it counts for every site Apple ties to the login, so github.com and www.github.com share one prompt. **Remember filled passwords** in the popup stretches that to 15 minutes, an hour, or until you quit the browser. longer means fewer prompts and a plaintext copy sitting in memory longer, your call.
 - no Linux. same as Apple, the native helper only exists on macOS and Windows.
 - no passkey or TOTP management. codes get filled, but you create and edit the generators in the Passwords app.
 - it still rides on Apple's helper. if Apple changes or breaks it, like past macOS updates have, this breaks too.
@@ -139,6 +139,7 @@ A code expires after 3 minutes. After that, the extension asks your Mac for a ne
 - every password query is AES-GCM encrypted end to end with the helper
 - the PIN only derives the SRP shared key, it isn't stored
 - reading a password can trigger a Touch ID prompt, that prompt comes from the helper
+- a filled password stays in the worker's memory for the **Remember filled passwords** time (2 minutes unless you change it). locking the vault or restarting the browser clears it
 
 ## Credits
 

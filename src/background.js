@@ -1,12 +1,13 @@
 // alarm keep-alive holds the MV3 worker so the PIN isnt re-prompted every idle-out
 
 import { ApplePasswords, State } from "./protocol.js";
+import { createPwCache } from "./pw-cache.js";
 
 const client = new ApplePasswords();
 
 client.onStateChange((s) => {
   if (s !== State.Unlocked) {
-    pwCacheClear();
+    pwCache.clear();
     otpByTab.clear();
   }
   broadcast({ type: "state", state: s });
@@ -201,28 +202,26 @@ function uniqueByUsername(logins) {
 
 const lastFillByTab = new Map();
 
-// re-filling the same login skips a second Touch ID, apple prompts every read
-const PW_CACHE_TTL_MS = 120_000;
-const pwCache = new Map();
-function pwCacheKey(host, username) {
-  return `${host}\n${(username || "").toLowerCase()}`;
+const pwCache = createPwCache();
+
+function setRememberMinutes(v) {
+  pwCache.setTtl(v === "session" ? Infinity : Math.max(1, Number(v) || 2) * 60_000);
 }
-function pwCacheGet(host, username) {
-  const k = pwCacheKey(host, username);
-  const hit = pwCache.get(k);
-  if (!hit) return null;
-  if (Date.now() - hit.at > PW_CACHE_TTL_MS) {
-    pwCache.delete(k);
-    return null;
+chrome.storage.local.get({ rememberMinutes: 2 }, (o) => setRememberMinutes(o.rememberMinutes));
+chrome.storage.onChanged.addListener((c, area) => {
+  if (area === "local" && c.rememberMinutes) {
+    setRememberMinutes(c.rememberMinutes.newValue);
+    pwCache.clear();
   }
-  return hit.cred;
-}
-function pwCacheSet(host, cred) {
-  if (!host || !cred?.username) return;
-  pwCache.set(pwCacheKey(host, cred.username), { cred, at: Date.now() });
-}
-function pwCacheClear() {
-  pwCache.clear();
+});
+
+async function readCred(tabId, url, host, username) {
+  let cred = pwCache.get(host, username);
+  if (!cred) {
+    cred = await client.getPasswordForLoginName(tabId, url, { username });
+    if (cred) pwCache.set(host, cred);
+  }
+  return cred;
 }
 
 function withTimeout(promise, ms, label) {
@@ -394,22 +393,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
             return sendResponse({ ok: false, error: "no frame" });
           }
           const host = registrableHost(frameUrl);
-          const isLocalDev =
-            host === "localhost" ||
-            host === "127.0.0.1" ||
-            host === "[::1]" ||
-            host?.endsWith(".localhost") ||
-            host?.endsWith(".test");
-          if (!/^https:\/\//i.test(frameUrl) && !isLocalDev) {
+          if (!/^https:\/\//i.test(frameUrl) && !isLocalDevHost(host)) {
             return sendResponse({ ok: false, error: "refusing to fill on a non-HTTPS frame" });
           }
-          // pass only the username through, sites is caller-supplied
-          const safeLogin = { username: msg.loginName?.username };
-          let cred = pwCacheGet(host, safeLogin.username);
-          if (!cred) {
-            cred = await client.getPasswordForLoginName(sender.tab.id, frameUrl, safeLogin);
-            if (cred) pwCacheSet(host, cred);
-          }
+          // only username passes through, sites is page-supplied
+          const cred = await readCred(sender.tab.id, frameUrl, host, msg.loginName?.username);
           let filled = false;
           if (cred) {
             const resp = await chrome.tabs.sendMessage(
@@ -555,11 +543,6 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           break;
         }
 
-        case "connect":
-          await ensureConnected();
-          sendResponse({ ok: true, state: client.state });
-          break;
-
         case "requestChallenge":
           // top frame or popup only, so a hostile sub-frame cant spam native prompts
           if (fromContent && sender.frameId !== 0) return sendResponse({ ok: false, error: "forbidden" });
@@ -608,20 +591,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           const tab = await activeTab();
           if (!tab?.url) return sendResponse({ ok: false, error: "no active tab" });
           const host = registrableHost(tab.url);
-          const isLocalDev =
-            host === "localhost" ||
-            host === "127.0.0.1" ||
-            host === "[::1]" ||
-            host?.endsWith(".localhost") ||
-            host?.endsWith(".test");
-          if (!/^https:\/\//i.test(tab.url) && !isLocalDev) {
+          if (!/^https:\/\//i.test(tab.url) && !isLocalDevHost(host)) {
             return sendResponse({ ok: false, error: "refusing to fill on a non-HTTPS page" });
           }
-          let cred = pwCacheGet(host, msg.loginName?.username);
-          if (!cred) {
-            cred = await client.getPasswordForLoginName(tab.id, tab.url, msg.loginName);
-            if (cred) pwCacheSet(host, cred);
-          }
+          const cred = await readCred(tab.id, tab.url, host, msg.loginName?.username);
           let filled = false;
           if (cred) {
             // content script re-checks expectedHost before filling
@@ -643,7 +616,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
         case "refreshAndRefill": {
           // re-fill so a password changed in the Passwords app lands without re-clicking Fill
-          pwCacheClear();
+          pwCache.clear();
           const tab = await activeTab();
           const entry = tab?.id != null ? lastFillByTab.get(tab.id) : null;
           const host = tab?.url ? registrableHost(tab.url) : null;
@@ -653,7 +626,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           try {
             const cred = await client.getPasswordForLoginName(tab.id, tab.url, { username: entry.username });
             if (!cred) return sendResponse({ ok: true, refilled: false });
-            pwCacheSet(host, cred);
+            pwCache.set(host, cred);
             const resp = await chrome.tabs.sendMessage(tab.id, {
               type: "fill",
               username: cred.username,
@@ -666,16 +639,6 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           }
           break;
         }
-
-        case "clearCache":
-          pwCacheClear();
-          sendResponse({ ok: true });
-          break;
-
-        case "disconnect":
-          client.disconnect();
-          sendResponse({ ok: true, state: client.state });
-          break;
 
         default:
           sendResponse({ ok: false, error: "unknown message" });
