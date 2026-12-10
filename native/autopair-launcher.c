@@ -14,10 +14,13 @@ int main(int argc, char **argv) {
   if (_NSGetExecutablePath(exe, &n) != 0) return 1;
   char real[4096];
   if (!realpath(exe, real)) return 1;
-  char *macos = strdup(dirname(real));      /* .../Contents/MacOS */
-  char *contents = strdup(dirname(macos));  /* .../Contents */
+  char *macos = strdup(dirname(real));
+  char *contents = strdup(dirname(macos));
+  char *bundle = strdup(dirname(contents));
+  char *appdir = strdup(dirname(bundle));
+  // script lives beside the bundle, so updating it never changes the bundle's signature (and its permissions)
   char script[4096];
-  snprintf(script, sizeof script, "%s/Resources/openpasswords-autopair.py", contents);
+  snprintf(script, sizeof script, "%s/openpasswords-autopair.py", appdir);
 
   char **args = calloc((size_t)argc + 3, sizeof(char *));
   args[0] = "/usr/bin/python3";

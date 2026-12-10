@@ -17,11 +17,18 @@ chmod +x "$APPDIR/openpasswords-autopair.py"
 AUTOPAIR="$APPDIR/openpasswords-autopair.py"
 
 # app bundle so the permission prompt says "Open Passwords" instead of "Python 3"
+# macOS ties Accessibility/Automation to the bundle's signature and builds are not reproducible,
+# so rebuild only when the launcher changes or every reinstall silently drops those permissions
 APP="$APPDIR/Open Passwords Helper.app"
-if command -v cc >/dev/null 2>&1; then
+HELPER_REV=2
+STAMP="$APPDIR/.helper-stamp"
+want="$HELPER_REV $(shasum "$DIR/autopair-launcher.c" | cut -d' ' -f1)"
+if [ -x "$APP/Contents/MacOS/Open Passwords Helper" ] && [ "$(cat "$STAMP" 2>/dev/null)" = "$want" ]; then
+  AUTOPAIR="$APP/Contents/MacOS/Open Passwords Helper"
+  echo "  kept $(basename "$APP") (unchanged, permissions stay)"
+elif command -v cc >/dev/null 2>&1; then
   rm -rf "$APP"
-  mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-  cp "$DIR/openpasswords-autopair.py" "$APP/Contents/Resources/openpasswords-autopair.py"
+  mkdir -p "$APP/Contents/MacOS"
   cat > "$APP/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -43,9 +50,10 @@ EOF
   if cc -O2 -o "$APP/Contents/MacOS/Open Passwords Helper" "$DIR/autopair-launcher.c" 2>/dev/null \
      && codesign -s - -f -i com.openpasswords.helper "$APP" >/dev/null 2>&1; then
     AUTOPAIR="$APP/Contents/MacOS/Open Passwords Helper"
-    echo "  built $(basename "$APP")"
+    printf '%s' "$want" > "$STAMP"
+    echo "  built $(basename "$APP"), allow it once when macOS asks"
   else
-    rm -rf "$APP"
+    rm -rf "$APP" "$STAMP"
     echo "  (no C compiler or codesign, the pairing-code reader runs as plain python)"
   fi
 fi

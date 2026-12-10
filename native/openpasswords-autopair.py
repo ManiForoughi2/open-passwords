@@ -77,9 +77,9 @@ def extract_code(dump):
 def permission_hint(err):
     e = str(err)
     if "-1743" in e or "not allowed" in e.lower() or "Not authorized" in e:
-        return "allow the browser to control System Events (System Settings > Privacy & Security > Automation)"
+        return "allow Open Passwords to control System Events (System Settings > Privacy & Security > Automation)"
     if "-25211" in e or "assistive" in e.lower() or "-1719" in e:
-        return "add the browser under System Settings > Privacy & Security > Accessibility"
+        return "turn on Open Passwords under System Settings > Privacy & Security > Accessibility"
     return e
 
 
