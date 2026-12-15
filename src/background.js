@@ -498,8 +498,14 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           break;
 
         case "autoPairCheck": {
-          const r = await autoPairMsg({ action: "check" });
+          const r = await autoPairMsg({ action: "check", prompt: !!msg.prompt });
           sendResponse(r);
+          break;
+        }
+
+        case "autoPairOpenSettings": {
+          const pane = msg.pane === "automation" ? "automation" : "accessibility";
+          sendResponse(await autoPairMsg({ action: "openSettings", pane }));
           break;
         }
 

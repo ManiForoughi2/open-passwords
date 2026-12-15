@@ -75,15 +75,15 @@ def extract_code(dump):
     return None
 
 
-def ask_for_accessibility():
-    # shows the system prompt and adds this app to the Accessibility list, switched off
+def ask_for_accessibility(prompt=True):
+    # with prompt, shows the system prompt and adds this app to the Accessibility list, switched off
     try:
         import ctypes
 
         ax = ctypes.CDLL("/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices")
         cf = ctypes.CDLL("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")
         key = ctypes.c_void_p.in_dll(ax, "kAXTrustedCheckOptionPrompt")
-        true = ctypes.c_void_p.in_dll(cf, "kCFBooleanTrue")
+        true = ctypes.c_void_p.in_dll(cf, "kCFBooleanTrue" if prompt else "kCFBooleanFalse")
         cf.CFDictionaryCreate.restype = ctypes.c_void_p
         cf.CFDictionaryCreate.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(ctypes.c_void_p), ctypes.c_long, ctypes.c_void_p, ctypes.c_void_p]
         keys = (ctypes.c_void_p * 1)(key.value)
@@ -94,6 +94,29 @@ def ask_for_accessibility():
         return ax.AXIsProcessTrustedWithOptions(opts)
     except Exception:
         return False
+
+
+PANES = {
+    "accessibility": "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
+    "automation": "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation",
+}
+
+
+def check_permissions(prompt):
+    accessibility = ask_for_accessibility(prompt)
+    automation, raw = True, None
+    try:
+        osascript(CHECK, timeout=8)
+    except Exception as e:  # noqa: BLE001
+        raw = str(e)[:300]
+        if "-1743" in raw or "Not authorized" in raw or "not allowed to send" in raw.lower():
+            automation = False
+        else:
+            return {"ok": False, "accessibility": accessibility, "automation": None, "error": raw}
+    res = {"ok": accessibility and automation, "accessibility": accessibility, "automation": automation}
+    if raw:
+        res["raw"] = raw
+    return res
 
 
 def permission_hint(err):
@@ -170,13 +193,14 @@ def main():
     action = req.get("action")
     started = time.monotonic()
     if action == "check":
-        try:
-            osascript(CHECK, timeout=8)
-            res = {"ok": True}
-        except Exception as e:  # noqa: BLE001
-            res = {"ok": False, "error": permission_hint(e), "raw": str(e)[:300]}
+        res = check_permissions(bool(req.get("prompt")))
         log("check", res, started)
         send(res)
+    elif action == "openSettings":
+        url = PANES.get(req.get("pane"))
+        if url:
+            subprocess.run(["/usr/bin/open", url])
+        send({"ok": bool(url)})
     elif action == "read":
         res = read_code(req.get("timeoutMs", 6000))
         log("read", {k: ("******" if k == "code" else v) for k, v in res.items()}, started)

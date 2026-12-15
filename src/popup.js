@@ -163,22 +163,48 @@ const autoPairToggle = document.getElementById("autopair-toggle");
 const autoPairNote = document.getElementById("autopair-note");
 chrome.storage?.local?.get({ autoPair: false }, (d) => {
   autoPairToggle.checked = !!d.autoPair;
+  if (autoPairToggle.checked) checkAutoPair(false);
 });
-autoPairToggle.addEventListener("change", async () => {
-  const on = autoPairToggle.checked;
-  chrome.storage?.local?.set({ autoPair: on });
-  autoPairNote.textContent = "";
-  if (!on) return;
-  autoPairNote.textContent = "checking…";
-  const r = await send({ type: "autoPairCheck" });
-  if (r?.ok) {
-    autoPairNote.textContent = "on - the next code your Mac shows gets entered for you";
-  } else if (/not found|forbidden|host/i.test(r?.error || "")) {
-    autoPairNote.textContent = "needs the reader helper - run native/install.sh, then restart the browser";
-  } else {
-    autoPairNote.textContent = r?.error || "the reader could not reach System Events";
+const autoPairFix = document.getElementById("autopair-fix");
+const fixAccessibility = document.getElementById("fix-accessibility");
+const fixAutomation = document.getElementById("fix-automation");
+
+// prompt only when the user flips the toggle, a popup reopen checks quietly
+async function checkAutoPair(prompt) {
+  autoPairFix.hidden = true;
+  if (!autoPairToggle.checked) {
+    autoPairNote.textContent = "";
+    return;
   }
+  autoPairNote.textContent = "checking…";
+  const r = await send({ type: "autoPairCheck", prompt });
+  if (r?.ok) {
+    autoPairNote.textContent = "ready, codes get entered for you";
+    return;
+  }
+  if (/not found|forbidden|host/i.test(r?.error || "")) {
+    autoPairNote.textContent = "needs the reader - run native/install.sh, then restart the browser";
+    return;
+  }
+  if (r?.accessibility === false || r?.automation === false) {
+    const missing = [r.accessibility === false && "Accessibility", r.automation === false && "Automation"].filter(Boolean);
+    autoPairNote.textContent = `switch on Open Passwords Helper in ${missing.join(" and ")}`;
+    fixAccessibility.hidden = r.accessibility !== false;
+    fixAutomation.hidden = r.automation !== false;
+    autoPairFix.hidden = false;
+    return;
+  }
+  autoPairNote.textContent = r?.error || "the reader could not reach System Events";
+}
+
+autoPairToggle.addEventListener("change", () => {
+  chrome.storage?.local?.set({ autoPair: autoPairToggle.checked });
+  checkAutoPair(true);
 });
+fixAccessibility.addEventListener("click", () => send({ type: "autoPairOpenSettings", pane: "accessibility" }));
+fixAutomation.addEventListener("click", () => send({ type: "autoPairOpenSettings", pane: "automation" }));
+// coming back from System Settings, re-check so the note clears once both are on
+window.addEventListener("focus", () => checkAutoPair(false));
 
 function renderAutoPairError(err) {
   if (!autoPairToggle.checked || !err) return;

@@ -237,3 +237,14 @@ footer button.link { text-align: left; font-size: 12px; opacity: 0.85; }
 .steps ol { margin: 0 0 10px; padding-left: 18px; }
 .steps li { margin-bottom: 3px; }
 .steps button.primary { width: 100%; padding: 8px; }
+
+.fix-row { display: flex; gap: 6px; padding: 0 0 8px; }
+button.fix {
+  width: auto;
+  font-size: 12px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 11%, Canvas);
+  border-color: color-mix(in srgb, var(--accent) 24%, transparent);
+}
