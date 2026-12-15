@@ -75,12 +75,35 @@ def extract_code(dump):
     return None
 
 
+def ask_for_accessibility():
+    # shows the system prompt and adds this app to the Accessibility list, switched off
+    try:
+        import ctypes
+
+        ax = ctypes.CDLL("/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices")
+        cf = ctypes.CDLL("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")
+        key = ctypes.c_void_p.in_dll(ax, "kAXTrustedCheckOptionPrompt")
+        true = ctypes.c_void_p.in_dll(cf, "kCFBooleanTrue")
+        cf.CFDictionaryCreate.restype = ctypes.c_void_p
+        cf.CFDictionaryCreate.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(ctypes.c_void_p), ctypes.c_long, ctypes.c_void_p, ctypes.c_void_p]
+        keys = (ctypes.c_void_p * 1)(key.value)
+        vals = (ctypes.c_void_p * 1)(true.value)
+        opts = cf.CFDictionaryCreate(None, keys, vals, 1, None, None)
+        ax.AXIsProcessTrustedWithOptions.restype = ctypes.c_bool
+        ax.AXIsProcessTrustedWithOptions.argtypes = [ctypes.c_void_p]
+        return ax.AXIsProcessTrustedWithOptions(opts)
+    except Exception:
+        return False
+
+
 def permission_hint(err):
     e = str(err)
-    if "-1743" in e or "not allowed" in e.lower() or "Not authorized" in e:
-        return "allow Open Passwords to control System Events (System Settings > Privacy & Security > Automation)"
+    # check assistive first, its message also contains "not allowed"
     if "-25211" in e or "assistive" in e.lower() or "-1719" in e:
-        return "turn on Open Passwords under System Settings > Privacy & Security > Accessibility"
+        ask_for_accessibility()
+        return "turn on Open Passwords Helper in System Settings > Privacy & Security > Accessibility"
+    if "-1743" in e or "not allowed" in e.lower() or "Not authorized" in e:
+        return "allow Open Passwords Helper to control System Events (System Settings > Privacy & Security > Automation)"
     return e
 
 
