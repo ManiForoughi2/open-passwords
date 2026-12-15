@@ -1,6 +1,7 @@
 #!/usr/bin/python3
 # reads the 6-digit code off Apple's helper window through System Events, nothing else on screen. needs Accessibility + Automation once
 import json
+import os
 import re
 import struct
 import subprocess
@@ -97,9 +98,27 @@ def read_code(timeout_ms):
             last_err = permission_hint(e)
             # a permission error will not clear by polling
             if last_err != str(e):
-                return {"ok": False, "error": last_err}
+                return {"ok": False, "error": last_err, "raw": str(e)[:300]}
         time.sleep(0.15)
     return {"ok": False, "error": last_err or "no pairing window with a 6-digit code was visible"}
+
+
+LOG = os.path.expanduser("~/Library/Application Support/OpenPasswords/autopair.log")
+
+
+def log(action, result, started):
+    # who launched us matters: macOS checks permissions against the responsible app
+    try:
+        parent = subprocess.run(["/bin/ps", "-o", "comm=", "-p", str(os.getppid())], capture_output=True, text=True).stdout.strip()
+        line = "%s %s %.1fs parent=%s %s\n" % (
+            time.strftime("%Y-%m-%d %H:%M:%S"), action, time.monotonic() - started, os.path.basename(parent), json.dumps(result)
+        )
+        if os.path.exists(LOG) and os.path.getsize(LOG) > 200_000:
+            os.replace(LOG, LOG + ".1")
+        with open(LOG, "a") as f:
+            f.write(line)
+    except Exception:
+        pass
 
 
 def send(obj):
@@ -126,14 +145,19 @@ def main():
     (n,) = struct.unpack("<I", raw)
     req = json.loads(sys.stdin.buffer.read(n))
     action = req.get("action")
+    started = time.monotonic()
     if action == "check":
         try:
             osascript(CHECK, timeout=8)
-            send({"ok": True})
+            res = {"ok": True}
         except Exception as e:  # noqa: BLE001
-            send({"ok": False, "error": permission_hint(e)})
+            res = {"ok": False, "error": permission_hint(e), "raw": str(e)[:300]}
+        log("check", res, started)
+        send(res)
     elif action == "read":
-        send(read_code(req.get("timeoutMs", 6000)))
+        res = read_code(req.get("timeoutMs", 6000))
+        log("read", {k: ("******" if k == "code" else v) for k, v in res.items()}, started)
+        send(res)
     else:
         send({"ok": False, "error": "unknown action"})
 

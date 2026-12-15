@@ -244,6 +244,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       onShortcut();
       return false;
     }
+    case "autoPairFailed": {
+      if (suggestionEl && typeof lockedStatus === "function") lockedStatus(`Couldn't enter the code for you: ${msg.error}`, true);
+      return false;
+    }
     case "unlocked": {
       // auto-pair opened the vault while the inline PIN box was up
       if (suggestionEl && typeof lockedResume === "function") lockedResume();
@@ -261,6 +265,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 let fillAnchor = null;
 let otpAnchor = null;
 let lockedResume = null;
+let lockedStatus = null;
 // suppresses a save offer for a login just filled from the vault
 let lastAutofill = null;
 // its submit always offers to save (reset page / password change)
@@ -309,6 +314,7 @@ function removeSuggestion() {
   navItems = [];
   navIndex = -1;
   lockedResume = null;
+  lockedStatus = null;
 }
 
 function setActiveNav(i) {
@@ -556,6 +562,7 @@ async function buildLockedSuggestion(field, onUnlock) {
     }
   };
   lockedResume = finishUnlock;
+  lockedStatus = setStatus;
 
   let verifying = false;
   const doVerify = async () => {

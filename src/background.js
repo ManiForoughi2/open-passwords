@@ -36,6 +36,13 @@ function autoPairMsg(body) {
   });
 }
 
+async function tellTab(msg) {
+  try {
+    const tab = await activeTab();
+    if (tab?.id != null) chrome.tabs.sendMessage(tab.id, msg).catch(() => {});
+  } catch (_) {}
+}
+
 async function tryAutoPair(reason) {
   if (autoPairBusy || client.state !== State.NeedsPin) return false;
   if (!(await autoPairEnabled())) return false;
@@ -47,6 +54,7 @@ async function tryAutoPair(reason) {
     if (!res.ok || !res.code) {
       autoPairError = res.error || "no code visible";
       console.debug("[Open Passwords] auto-pair skipped:", autoPairError, reason);
+      tellTab({ type: "autoPairFailed", error: autoPairError });
       return false;
     }
     await withTimeout(client.verifyPin(res.code), 8000, "verification timed out");
@@ -63,6 +71,7 @@ async function tryAutoPair(reason) {
   } catch (e) {
     autoPairError = String(e?.message ?? e);
     console.debug("[Open Passwords] auto-pair failed:", autoPairError, reason);
+    tellTab({ type: "autoPairFailed", error: autoPairError });
     return false;
   } finally {
     autoPairBusy = false;
